@@ -46,6 +46,7 @@ implements ClientModInitializer {
             ConfigStore.save(CONFIG_PATH, next);
             config = next;
             STATE.reset();
+            stopSound();
             return true;
         }
         catch (IOException e) {
@@ -66,20 +67,22 @@ implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> STATE.reset());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (settings.consumeClick()) {
-                if (ModernCompat.screen(client) instanceof LowHealthConfigScreen) continue;
+                if (ModernCompat.screen(client) instanceof ConfigurationView) continue;
                 ModernCompat.setScreen(client, new LowHealthConfigScreen(ModernCompat.screen(client)));
             }
             if (client.player == null || client.level == null) {
                 STATE.reset();
+                if (!(ModernCompat.screen(client) instanceof ConfigurationView)) stopSound();
                 return;
             }
             if (client.isPaused()) {
                 return;
             }
             LocalPlayer player = client.player;
-            boolean active = WarningState.shouldWarn(config, player.getHealth(), player.getAbsorptionAmount(), player.isAlive(), player.isSpectator(), player.getAbilities().instabuild);
+            boolean active = WarningState.shouldWarn(config, player.getHealth(), player.getAbsorptionAmount(), player.getMaxHealth(), player.isAlive(), player.isSpectator(), player.getAbilities().instabuild);
+            if ((!active || !config.soundEnabled) && !(ModernCompat.screen(client) instanceof ConfigurationView)) stopSound();
             if (STATE.tick(active, LowHealthWarningClient.config.soundEnabled, LowHealthWarningClient.config.soundIntervalSeconds) && !(ModernCompat.screen(client) instanceof ConfigurationView)) {
-                LowHealthWarningClient.playSound(LowHealthWarningClient.config.soundVolume);
+                LowHealthWarningClient.playSound(config);
             }
         });
         ModernCompat.registerHud(context -> {
@@ -90,8 +93,27 @@ implements ClientModInitializer {
         });
     }
 
-    public static void playSound(float volume) {
-        Minecraft.getInstance().getSoundManager().play((SoundInstance)SimpleSoundInstance.forUI((SoundEvent)((SoundEvent)SoundEvents.NOTE_BLOCK_PLING.value()), (float)0.8f, (float)volume));
+    private static SoundInstance warningSound;
+
+    public static java.util.List<String> availableSounds() {
+        return Minecraft.getInstance().getSoundManager().getAvailableSounds().stream()
+                .map(Object::toString).sorted(java.util.Comparator.comparing(SoundNames::display).thenComparing(java.util.Comparator.naturalOrder())).toList();
+    }
+
+    public static void stopSound() {
+        if (warningSound != null) {
+            Minecraft.getInstance().getSoundManager().stop(warningSound);
+            warningSound = null;
+        }
+    }
+
+    public static void playSound(WarningConfig settings) {
+        var manager = Minecraft.getInstance().getSoundManager();
+        var id = manager.getAvailableSounds().stream().filter(key -> key.toString().equals(settings.soundId)).findFirst();
+        SoundEvent event = id.isPresent() ? SoundEvent.createVariableRangeEvent(id.get()) : SoundEvents.NOTE_BLOCK_PLING.value();
+        stopSound();
+        warningSound = SimpleSoundInstance.forUI(event, settings.soundId.equals("minecraft:block.note_block.pling") || id.isEmpty() ? 0.8f : 1.0f, settings.soundVolume);
+        manager.play(warningSound);
     }
 
     public static void renderWarning(GuiGraphicsExtractor context, WarningConfig settings) {
@@ -102,13 +124,15 @@ implements ClientModInitializer {
             LowHealthWarningClient.drawFitted(context, message, width, height - 80, 1.0f);
         }
         if (settings.displayMode != 0) {
-            LowHealthWarningClient.drawFitted(context, message, width, height / 2 - 40, 2.0f);
+            LowHealthWarningClient.drawFitted(context, message, width, height / 2 - 40, settings.titleScale());
         }
     }
 
     private static void drawFitted(GuiGraphicsExtractor context, Component message, int width, int y, float desiredScale) {
         Font font = Minecraft.getInstance().font;
         float scale = Math.min(desiredScale, ((float)width - 20.0f) / (float)Math.max(1, font.width((FormattedText)message)));
+        // Keep the bottom of large titles above the crosshair, even with a text shadow.
+        y -= Math.max(0, (int)Math.ceil(8 * scale) - 32);
         context.pose().pushMatrix();
         context.pose().translate((float)width / 2.0f, (float)y);
         context.pose().scale(scale, scale);

@@ -6,7 +6,7 @@ public final class WarningState {
     private boolean active;
     private int soundCooldown;
 
-    public static boolean shouldWarn(WarningConfig config, float health, float absorption, boolean alive, boolean spectator, boolean creative) {
+    public static boolean shouldWarn(WarningConfig config, float health, float absorption, float maxHealth, boolean alive, boolean spectator, boolean creative) {
         if (!config.warningEnabled) return false;
         if (!alive) return false;
         if (!(health > 0.0f)) return false;
@@ -15,7 +15,9 @@ public final class WarningState {
             if (!config.warnInCreative) return false;
         }
         float f = config.includeAbsorption ? absorption : 0.0f;
-        if (!(health + f <= (float)config.warningThreshold)) return false;
+        // Scaled mode reads the threshold as a share of a standard 20-point health bar.
+        float threshold = config.scaleWithMaxHealth ? (float)config.warningThreshold * maxHealth / 20.0f : (float)config.warningThreshold;
+        if (!(health + f <= threshold)) return false;
         return true;
     }
 

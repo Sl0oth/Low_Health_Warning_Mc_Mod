@@ -25,7 +25,7 @@ import slooth.lowhealth.WarningConfig;
 import slooth.lowhealth.WarningState;
 import slooth.lowhealth.forge.SettingsScreen;
 
-@Mod(modid="lowhelthwarning", name="Low Health Warning", version="1.2.1-rc.1", guiFactory="slooth.lowhealth.forge.ConfigGuiFactory", acceptedMinecraftVersions="[1.8.9]", acceptableRemoteVersions="*", clientSideOnly=true)
+@Mod(modid="lowhelthwarning", name="Low Health Warning", version="1.3.1", guiFactory="slooth.lowhealth.forge.ConfigGuiFactory", acceptedMinecraftVersions="[1.8.9]", acceptableRemoteVersions="*", clientSideOnly=true)
 public final class LowHealthForge {
     @Mod.Instance("lowhelthwarning")
     public static LowHealthForge INSTANCE;
@@ -59,6 +59,7 @@ public final class LowHealthForge {
             ConfigStore.save(this.configPath, next);
             this.config = next.copy().normalized();
             this.state.reset();
+            stopSound();
             return true;
         }
         catch (IOException e) {
@@ -68,7 +69,7 @@ public final class LowHealthForge {
     }
 
     private boolean shouldWarn(Minecraft mc) {
-        return mc.theWorld != null && mc.thePlayer != null && WarningState.shouldWarn(this.config, mc.thePlayer.getHealth(), mc.thePlayer.getAbsorptionAmount(), mc.thePlayer.isEntityAlive(), mc.thePlayer.isSpectator(), mc.thePlayer.capabilities.isCreativeMode);
+        return mc.theWorld != null && mc.thePlayer != null && WarningState.shouldWarn(this.config, mc.thePlayer.getHealth(), mc.thePlayer.getAbsorptionAmount(), mc.thePlayer.getMaxHealth(), mc.thePlayer.isEntityAlive(), mc.thePlayer.isSpectator(), mc.thePlayer.capabilities.isCreativeMode);
     }
 
     @SubscribeEvent
@@ -83,24 +84,57 @@ public final class LowHealthForge {
         }
         if (mc.thePlayer == null || mc.theWorld == null) {
             this.state.reset();
+            if (!(mc.currentScreen instanceof ConfigurationView)) stopSound();
             return;
         }
         if (mc.isGamePaused()) {
             return;
         }
+        if ((!this.shouldWarn(mc) || !config.soundEnabled) && !(mc.currentScreen instanceof ConfigurationView)) stopSound();
         if (this.state.tick(this.shouldWarn(mc), this.config.soundEnabled && !(mc.currentScreen instanceof ConfigurationView), this.config.soundIntervalSeconds)) {
-            LowHealthForge.playSound(this.config.soundVolume);
+            LowHealthForge.playSound(this.config);
         }
     }
 
-    static void playSound(final float soundVolume) {
-        Minecraft.getMinecraft().getSoundHandler().playSound((ISound)new PositionedSound(new ResourceLocation("note.pling")){
+    private static ISound warningSound;
+
+    static java.util.List<String> availableSounds() {
+        // Forge 1.8.9 exposes no public sound enumeration. Find the registry by type
+        // so the lookup works in both development and obfuscated clients.
+        try {
+            for (java.lang.reflect.Field field : net.minecraft.client.audio.SoundHandler.class.getDeclaredFields()) {
+                if (field.getType() == net.minecraft.client.audio.SoundRegistry.class) {
+                    field.setAccessible(true);
+                    net.minecraft.client.audio.SoundRegistry registry = (net.minecraft.client.audio.SoundRegistry)field.get(Minecraft.getMinecraft().getSoundHandler());
+                    java.util.List<String> ids = new java.util.ArrayList<>();
+                    for (ResourceLocation id : registry.getKeys()) ids.add(id.toString());
+                    ids.sort(java.util.Comparator.comparing(slooth.lowhealth.SoundNames::display).thenComparing(java.util.Comparator.naturalOrder()));
+                    return ids;
+                }
+            }
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException("Cannot list Minecraft sounds", e); }
+        throw new IllegalStateException("Minecraft sound registry not found");
+    }
+
+    static void stopSound() {
+        if (warningSound != null) {
+            Minecraft.getMinecraft().getSoundHandler().stopSound(warningSound);
+            warningSound = null;
+        }
+    }
+
+    static void playSound(final WarningConfig config) {
+        ResourceLocation requested = new ResourceLocation(config.soundId);
+        ResourceLocation sound = Minecraft.getMinecraft().getSoundHandler().getSound(requested) != null ? requested : new ResourceLocation("note.pling");
+        stopSound();
+        warningSound = new PositionedSound(sound) {
             {
-                this.volume = soundVolume;
-                this.pitch = 0.8f;
+                this.volume = config.soundVolume;
+                this.pitch = sound.toString().equals("minecraft:note.pling") ? 0.8f : 1.0f;
                 this.attenuationType = ISound.AttenuationType.NONE;
             }
-        });
+        };
+        Minecraft.getMinecraft().getSoundHandler().playSound(warningSound);
     }
 
     @SubscribeEvent
@@ -118,7 +152,7 @@ public final class LowHealthForge {
             LowHealthForge.drawText(config.warningMessage, width, height - 80, 1.0f);
         }
         if (config.displayMode == 1 || config.displayMode == 2) {
-            LowHealthForge.drawText(config.warningMessage, width, height / 2 - 40, 2.0f);
+            LowHealthForge.drawText(config.warningMessage, width, height / 2 - 40, config.titleScale());
         }
     }
 
@@ -130,6 +164,8 @@ public final class LowHealthForge {
         text = text.replaceAll("(?i)&([0-9a-fk-or])", "§$1");
         int textWidth = mc.fontRendererObj.getStringWidth(text);
         float scale = Math.min(desiredScale, ((float)width - 16.0f) / (float)Math.max(1, textWidth));
+        // Keep the bottom of large titles above the crosshair, even with a text shadow.
+        y -= Math.max(0, (int)Math.ceil(8 * scale) - 32);
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate((float)((float)width / 2.0f), (float)y, (float)0.0f);

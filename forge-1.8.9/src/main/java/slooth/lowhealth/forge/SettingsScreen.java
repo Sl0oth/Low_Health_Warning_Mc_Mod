@@ -14,12 +14,15 @@ class SettingsScreen
 extends GuiScreen
 implements ConfigurationView {
     private final LowHealthForge mod;
+    private final UiStyle.Help help = new UiStyle.Help();
     private final GuiScreen parent;
     private WarningConfig draft;
     private GuiTextField message;
+    private GuiButton titleSize;
+    private boolean draggingTitleSize;
     private String error;
     private int left;
-    private int top;
+    private int top, panelWidth, columnWidth;
 
     SettingsScreen(LowHealthForge mod, GuiScreen parent) {
         this.mod = mod;
@@ -28,32 +31,33 @@ implements ConfigurationView {
     }
 
     public void initGui() {
+        LowHealthForge.stopSound();
         Keyboard.enableRepeatEvents((boolean)true);
-        this.left = this.width / 2 - 150;
-        this.top = Math.max(28, (this.height - 202) / 2);
+        this.panelWidth = Math.min(540,width-24);
+        this.left = (width-panelWidth)/2+12;
+        this.columnWidth = (panelWidth-30)/2;
+        this.top = Math.max(4, (height - 232) / 2) + 24;
+        draggingTitleSize = false;
         this.buttonList.clear();
-        this.message = new GuiTextField(20, this.fontRendererObj, this.left + 2, this.top + 2, 296, 18);
+        this.message = new GuiTextField(20, this.fontRendererObj, this.left + 2, this.top + 2, panelWidth-28, 18);
         this.message.setMaxStringLength(120);
         this.message.setText(this.draft.warningMessage);
-        this.add(0, 0, 24, 148);
-        this.add(1, 152, 24, 148);
-        this.add(2, 0, 46, 148);
-        this.add(3, 152, 46, 148);
-        this.add(4, 0, 68, 148);
-        this.add(5, 152, 68, 148);
-        this.add(6, 0, 90, 148);
-        this.add(7, 152, 90, 148);
-        this.add(8, 0, 112, 148);
-        this.add(9, 152, 112, 148);
-        this.add(10, 0, 134, 148);
-        this.add(11, 152, 134, 148);
-        this.add(12, 0, 176, 148);
-        this.add(13, 152, 176, 148);
+        addRow(24, 0, 1);
+        titleSize = new GuiButton(16, left, top + 44, panelWidth - 24, 20, "");
+        this.buttonList.add(titleSize);
+        addRow(64, 2, 3);
+        addRow(84, 4, 5);
+        addRow(104, 6, 7);
+        addRow(124, 8, 9);
+        addRow(144, 10, 11);
+        addRow(164, 15, 14);
+        addRow(188, 13, 12);
         this.labels();
     }
 
-    private void add(int id, int x, int y, int w) {
-        this.buttonList.add(new GuiButton(id, this.left + x, this.top + y, w, 20, ""));
+    private void addRow(int y, int leftId, int rightId) {
+        buttonList.add(new GuiButton(leftId, left, top + y, columnWidth, 20, ""));
+        buttonList.add(new GuiButton(rightId, left + columnWidth + 6, top + y, columnWidth, 20, ""));
     }
 
     private static String on(boolean value) {
@@ -61,10 +65,12 @@ implements ConfigurationView {
     }
 
     private void labels() {
-        String hearts = String.format(Locale.ROOT, "%.1f", Float.valueOf((float)this.draft.warningThreshold / 2.0f));
-        String[] labels = new String[]{"Warning: " + SettingsScreen.on(this.draft.warningEnabled), "Display: " + (new String[]{"Overlay", "Title", "Both"})[this.draft.displayMode], "- Half heart (" + hearts + ")", "+ Half heart (" + hearts + ")", "Sound: " + SettingsScreen.on(this.draft.soundEnabled), "Volume: " + Math.round(this.draft.soundVolume * 100.0f) + "%", "Repeat: " + this.draft.soundIntervalSeconds + "s", "Count absorption: " + SettingsScreen.on(this.draft.includeAbsorption), "Creative: " + SettingsScreen.on(this.draft.warnInCreative), "Preview", "Reset defaults", "Sound test", "Done", "Cancel"};
+        boolean scaled = this.draft.scaleWithMaxHealth;
+        String hearts = scaled ? this.draft.warningThreshold * 5 + "%" : String.format(Locale.ROOT, "%.1f", Float.valueOf((float)this.draft.warningThreshold / 2.0f));
+        String step = scaled ? "5%" : "Half heart";
+        String[] labels = new String[]{"Warning: " + SettingsScreen.on(this.draft.warningEnabled), "Display: " + (new String[]{"Overlay", "Title", "Both"})[this.draft.displayMode], "- " + step + " (" + hearts + ")", "+ " + step + " (" + hearts + ")", "Sound: " + SettingsScreen.on(this.draft.soundEnabled), "Volume: " + Math.round(this.draft.soundVolume * 100.0f) + "%", "Repeat: " + this.draft.soundIntervalSeconds + "s", "Count absorption: " + SettingsScreen.on(this.draft.includeAbsorption), "Creative: " + SettingsScreen.on(this.draft.warnInCreative), "Preview", "Reset defaults", "Sound test", "Done", "Cancel", "Choose warning sound…", "% of max health: " + SettingsScreen.on(scaled)};
         for (GuiButton button : this.buttonList) {
-            button.displayString = labels[button.id];
+            button.displayString = button == titleSize ? "Title size: " + draft.titleSizePercent + "%" : labels[button.id];
         }
     }
 
@@ -117,7 +123,7 @@ implements ConfigurationView {
                 break;
             }
             case 11: {
-                LowHealthForge.playSound(this.draft.soundVolume);
+                LowHealthForge.playSound(this.draft);
                 break;
             }
             case 12: {
@@ -126,6 +132,14 @@ implements ConfigurationView {
                 } else {
                     this.error = "Save failed. Check the game log; edits are still here.";
                 }
+                return;
+            }
+            case 15: {
+                this.draft.scaleWithMaxHealth = !this.draft.scaleWithMaxHealth;
+                break;
+            }
+            case 14: {
+                this.mc.displayGuiScreen(new SoundPickerScreen(this, this.draft));
                 return;
             }
             case 13: {
@@ -138,10 +152,21 @@ implements ConfigurationView {
 
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        this.drawCenteredString(this.fontRendererObj, "Low Health Warning", this.width / 2, this.top - 23, 0xFFFFFF);
+        UiStyle.panel(left-12,top-24,panelWidth,232);
+        this.drawString(fontRendererObj,error==null?"Low Health Warning":error,left,top-19,error==null?0xFFFFFF:0xFF7777);
+        this.drawString(fontRendererObj,"Warning message",left,top-9,0x9BA8B5);
         this.message.drawTextBox();
-        this.drawCenteredString(this.fontRendererObj, this.error == null ? "Done saves. Cancel or Esc discards changes." : this.error, this.width / 2, this.top + 159, this.error == null ? 0xAAAAAA : 0xFF6666);
         super.drawScreen(mouseX, mouseY, partialTicks);
+        for(GuiButton button:buttonList)UiStyle.button(button,mouseX,mouseY,button.id==12);
+        int x = titleSize.xPosition + 2, y = titleSize.yPosition + titleSize.height - 3;
+        int track = titleSize.width - 4;
+        drawRect(x, y, x + track, y + 2, 0xFF17212A);
+        drawRect(x, y, x + (int)Math.round(track * draft.titleSliderPosition()), y + 2, 0xFF66C7FF);
+        Object target=null;String key=null;
+        String[] descriptions={"enabled","mode","threshold","threshold","sound","volume","interval","absorption","creative","preview","reset","play","done","cancel","choose_sound","scale","title_size"};
+        for(GuiButton button:buttonList)if(UiStyle.hovered(button,mouseX,mouseY)){target=button;key=descriptions[button.id];break;}
+        if(mouseX>=left+2&&mouseX<left+panelWidth-26&&mouseY>=top+2&&mouseY<top+20){target=message;key="message";}
+        help.draw(target,key,mouseX,mouseY,width,height);
     }
 
     protected void keyTyped(char typedChar, int keyCode) throws IOException {
@@ -157,8 +182,25 @@ implements ConfigurationView {
     }
 
     protected void mouseClicked(int x, int y, int button) throws IOException {
+        draggingTitleSize = button == 0 && UiStyle.hovered(titleSize, x, y);
+        if (draggingTitleSize) updateTitleSize(x);
         super.mouseClicked(x, y, button);
         this.message.mouseClicked(x, y, button);
+    }
+
+    private void updateTitleSize(int x) {
+        draft.setTitleSliderPosition((x - titleSize.xPosition - 4.0) / (titleSize.width - 8));
+        titleSize.displayString = "Title size: " + draft.titleSizePercent + "%";
+    }
+
+    @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (draggingTitleSize && button == 0) updateTitleSize(x);
+        else super.mouseClickMove(x, y, button, elapsed);
+    }
+
+    @Override protected void mouseReleased(int x, int y, int button) {
+        if (button == 0) draggingTitleSize = false;
+        super.mouseReleased(x, y, button);
     }
 
     public void updateScreen() {
@@ -173,6 +215,7 @@ implements ConfigurationView {
     extends GuiScreen
     implements ConfigurationView {
         private final SettingsScreen parent;
+        private final UiStyle.Help help = new UiStyle.Help();
         private final WarningConfig config;
         private boolean played;
 
@@ -183,18 +226,26 @@ implements ConfigurationView {
 
         public void initGui() {
             this.buttonList.clear();
-            this.buttonList.add(new GuiButton(0, this.width / 2 - 75, this.height - 30, 150, 20, "Back"));
+            this.buttonList.add(new GuiButton(0, this.width / 2 - 75, this.height - 35, 150, 20, "Back to settings"));
             if (!this.played && this.config.soundEnabled) {
-                LowHealthForge.playSound(this.config.soundVolume);
+                LowHealthForge.playSound(this.config);
             }
             this.played = true;
         }
 
+        public void onGuiClosed() { LowHealthForge.stopSound(); }
+
         public void drawScreen(int x, int y, float partialTicks) {
             this.drawDefaultBackground();
-            this.drawCenteredString(this.fontRendererObj, "Warning preview", this.width / 2, 12, 0xFFFFFF);
+            UiStyle.panel(12,12,width-24,52);
+            UiStyle.panel(12,height-42,width-24,34);
+            this.drawCenteredString(this.fontRendererObj, "Warning preview", this.width / 2, 22, 0xFFFFFF);
+            this.drawCenteredString(this.fontRendererObj, "Preview only. Your health and settings are unchanged.", width/2,38,0x9BA8B5);
             LowHealthForge.drawWarning(this.config, this.width, this.height);
             super.drawScreen(x, y, partialTicks);
+            for(GuiButton button:buttonList)UiStyle.button(button,x,y,false);
+            GuiButton back=buttonList.get(0);
+            help.draw(UiStyle.hovered(back,x,y)?back:null,"back",x,y,width,height);
         }
 
         protected void actionPerformed(GuiButton button) {

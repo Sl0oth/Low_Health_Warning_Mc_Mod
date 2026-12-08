@@ -11,12 +11,6 @@
   "icon": "assets/lowhelthwarning/icon.png",
   "environment": "client",
   "entrypoints": {
-    "main": [
-      {
-        "value": "slooth.lowhealth.LowHealthWarning",
-        "adapter": "kotlin"
-      }
-    ],
     "client": [
       "slooth.lowhealth.LowHealthWarningClient"
     ],
@@ -28,8 +22,7 @@
     "fabricloader": ">=0.19.5",
     "minecraft": "${minecraft_range}",
     "java": ">=${java_target}",
-    "fabric-api": "*",
-    "fabric-language-kotlin": "*"
+    "fabric-api": "*"
   },
   "custom": {
     "modmenu:api": true

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch the packaged Forge mod with a separate test fixture in an isolated profile."""
 from pathlib import Path
-import json,os,subprocess,shutil,hashlib,urllib.request
+import json,os,subprocess,shutil,hashlib,urllib.request,time
 ROOT=Path(__file__).resolve().parents[1]
 project=ROOT/'forge-1.8.9'
 env=os.environ.copy()
@@ -35,14 +35,17 @@ command=[str(java8/'bin/java'),'-Xmx1G','-Djava.library.path='+cfg['natives'],'-
          '--gameDir',str(run),'--assetsDir',cfg['assets'],'--assetIndex',cfg['assetIndex'],'--accessToken','0','--userProperties','{}']
 log=ROOT/'build/audit/packaged-1.8.9-forge.log'
 log.parent.mkdir(parents=True,exist_ok=True)
+started=time.time()
 with log.open('w') as stream: completed=subprocess.run(command,cwd=run,stdout=stream,stderr=subprocess.STDOUT,timeout=240)
 if completed.returncode or not result.exists() or result.read_text().strip()!='PASS':
  print('\n'.join(log.read_text(errors='replace').splitlines()[-65:]));raise SystemExit(f'Forge audit failed: {log}')
 assert hashlib.sha256(candidate.read_bytes()).hexdigest()==digest
-release=ROOT/'build/releases/1.2.1-rc.1';release.mkdir(parents=True,exist_ok=True)
-name='lowhelthwarning-1.8.9-forge-1.2.1-rc.1.jar';shutil.copy2(candidate,release/name)
-(release/Path(name).with_suffix('.json')).write_text(json.dumps({'artifact':name,'version':'1.2.1-rc.1','loader':'forge','runtime_tested':['1.8.9'],'java':8,'forge':'11.15.1.2318','sha256':digest,'status':'release candidate; not published'},indent=2)+'\n')
+release=ROOT/'build/releases/1.3.1';release.mkdir(parents=True,exist_ok=True)
+name='lowhelthwarning-1.8.9-forge-1.3.1.jar';shutil.copy2(candidate,release/name)
+(release/Path(name).with_suffix('.json')).write_text(json.dumps({'artifact':name,'version':'1.3.1','loader':'forge','runtime_tested':['1.8.9'],'java':8,'forge':'11.15.1.2318','sha256':digest,'status':'verified stable release build'},indent=2)+'\n')
 report=release/'reports/1.8.9-forge';report.mkdir(parents=True,exist_ok=True)
 shutil.copy2(log,report/'audit.log')
-for p in (run/'screenshots').glob('*.png'):shutil.copy2(p,report/p.name)
+for p in report.glob('*.png'): p.unlink()
+for p in (run/'screenshots').glob('*.png'):
+ if p.stat().st_mtime >= started: shutil.copy2(p,report/p.name)
 print('Forge 1.8.9 packaged audit passed:',release/name)

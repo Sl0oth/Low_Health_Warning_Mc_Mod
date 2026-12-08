@@ -62,6 +62,7 @@ for group in groups:
         evidence=output/'reports'/mc
         evidence.mkdir(parents=True,exist_ok=True)
         shutil.copy2(logs/f'packaged-{mc}.log',evidence/'audit.log')
+        for old in evidence.glob('*.png'): old.unlink()
         for screenshot in (ROOT/f'build/run/packaged-{mc}/screenshots').glob('*.png'):
             if screenshot.stat().st_mtime >= started:
                 shutil.copy2(screenshot,evidence/screenshot.name)
@@ -69,7 +70,7 @@ for group in groups:
         print(f'  Passed {mc}',flush=True)
     manifest={'artifact':jar.name,'version':version,'loader':'fabric','sha256':digest,
               'runtime_tested':verified,'java':17 if group['build'] in ('1.20','1.20.1','1.20.2','1.20.3','1.20.4') else (25 if group['build'].startswith('26.') else 21),
-              'dependencies':group['targets'],'status':'release candidate; not published'}
+              'dependencies':group['targets'],'status':'verified stable release build'}
     shutil.copy2(jar, output/jar.name)
     (output/jar.with_suffix('.json').name).write_text(json.dumps(manifest,indent=2)+'\n')
 print(f'Verified candidates: {output}',flush=True)

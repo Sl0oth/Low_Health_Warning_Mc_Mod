@@ -5,23 +5,27 @@ A client-side Fabric and Forge mod that shows a configurable warning when health
 ## Settings and preview
 
 - Enable or disable warnings; choose Overlay, Title, or Both.
-- Set the threshold from **0.5 to 20 hearts**.
+- Adjust **Title size** from 50% to 300% in 10% steps. 100% keeps the original size. Use Title or Both to see the effect in Preview. The overlay keeps its normal size.
+- Set the threshold from **0.5 to 20 hearts**, or turn on **% of max health** to use a percentage of your maximum health instead (for lifesteal servers and modpacks).
 - Customize the message with `§` or `&` color/style codes, up to 120 characters.
 - Optionally count absorption hearts and allow warnings in Creative. Spectators never receive warnings.
 - Enable a warning sound, adjust its volume, and choose a 1–10 second repeat interval.
+- **New in 1.2.3:** choose any loaded sound in the searchable scrolling sound picker, listen with Play/Stop, and select Use sound before saving with Done. Resource-pack and mod sounds appear too; importing standalone audio files is not implemented.
 - Preview the current draft from the main menu or in a world, including its sound. Preview does not alter health or saved settings.
+
+Hover over settings and sound controls for a short explanation. Help appears after a brief pause and stays inside the window.
 
 **Done** saves and applies the draft. **Cancel** or Escape discards changes. **Reset** restores defaults in the draft; it is saved only with Done. Preview's Back button and Escape return to the same draft. Long messages scale to fit the screen.
 
-Default settings match the published 1.2.0 release: enabled, 4 hearts, Overlay, red “Low Health!”, sound off, 50% volume, 3-second interval, absorption excluded, and Creative warnings off.
+Default settings match the published 1.2.0 release: enabled, 4 hearts, Overlay, red “Low Health!”, sound off, 50% volume, 3-second interval, absorption excluded, Creative warnings off, and max-health scaling off.
 
-Settings remain in `config/lowhealth_config.json`. Existing settings are retained, missing fields receive defaults, and invalid values are normalized. Writes use an atomic replacement where supported. Malformed JSON is backed up next to the original and defaults are used; a save failure remains visible in the config screen.
+Settings remain in `config/lowhealth_config.json`. Existing settings are retained, missing fields receive defaults, and invalid values are normalized. Writes use an atomic replacement where supported. Malformed JSON is moved to `lowhealth_config.broken.json` next to the original and defaults are used; a save failure remains visible in the config screen.
 
-## Release candidates
+## Release builds
 
-Version **1.2.1-rc.1** uses six artifacts for all 24 published Minecraft/loader targets:
+Version **1.3.1** targets six artifact groups across 24 Minecraft/loader combinations. The release pipeline verifies each target before packaging:
 
-| Loader | Artifact group | Runtime-tested Minecraft versions | Game runtime Java |
+| Loader | Artifact group | Target Minecraft versions | Game runtime Java |
 | --- | --- | --- | --- |
 | Fabric | 1.20–1.20.6 | 1.20, 1.20.1, 1.20.2, 1.20.3, 1.20.4, 1.20.5, 1.20.6 | 17 through 1.20.4; 21 for 1.20.5/6 |
 | Fabric | 1.21–1.21.5 | 1.21, 1.21.1, 1.21.2, 1.21.3, 1.21.4, 1.21.5 | 21 |
@@ -30,9 +34,9 @@ Version **1.2.1-rc.1** uses six artifacts for all 24 published Minecraft/loader 
 | Fabric | 26.1–26.2 | 26.1, 26.1.1, 26.1.2, 26.2 | 25 |
 | Forge | 1.8.9 | 1.8.9 | 8 |
 
-Install **one** matching jar. Fabric requires Loader 0.19.5 or newer, Fabric API, and Fabric Language Kotlin; Mod Menu provides the menu entry. Forge requires Forge 11.15.1.2318 for 1.8.9, with no Fabric dependencies. Exact tested dependencies are pinned in `scripts/release-targets.json` and the generated manifests. No NeoForge build is included.
+Install **one** matching jar. Fabric requires Loader 0.19.5 or newer, and Fabric API; Mod Menu provides the menu entry. Forge requires Forge 11.15.1.2318 for 1.8.9, with no Fabric dependencies. Exact tested dependencies are pinned in `scripts/release-targets.json` and the generated manifests. No NeoForge build is included.
 
-Forge preserves its published button-based layout: half-heart adjustment buttons and cycling volume/interval buttons. It has the same settings and preview behavior, plus a separate sound-test button. Fabric uses sliders for threshold and volume. Minecraft 1.20/1.20.1 receives an explicit dim background so previews remain readable over the world.
+Forge uses a slider for title size and keeps its existing buttons for other settings: half-heart adjustment buttons and cycling volume/interval buttons. It has the same settings and preview behavior, plus a separate sound-test button. Fabric uses sliders for threshold and volume. Minecraft 1.20/1.20.1 receives an explicit dim background so previews remain readable over the world.
 
 ## Build and verification
 
@@ -53,7 +57,7 @@ python3 scripts/audit_forge.py
 python3 scripts/package_release.py
 ```
 
-Only groups that pass every runtime audit are copied into `build/releases/1.2.1-rc.1/`. Each jar has a JSON manifest with its SHA-256, tested game versions, Java version, and pinned dependencies. The complete six-jar bundle is `build/releases/low-health-warning-1.2.1-rc.1-complete-bundle.zip`. Intermediate narrower candidates can remain in the working release folder; the packaging script selects only the final matrix groups. Installable jars exclude the test fixture. Do not install source jars or the separate client-audit jar.
+Only groups that pass every runtime audit are copied into `build/releases/1.3.1/`. Each jar has a JSON manifest with its SHA-256, tested game versions, Java version, and pinned dependencies. After all checks pass, packaging writes `build/releases/low-health-warning-1.3.1-complete-bundle.zip`. Intermediate narrower candidates can remain in the working release folder; the packaging script selects only the final matrix groups. Installable jars exclude the test fixture. Do not install source jars or the separate client-audit jar.
 
 The automated audit launches actual Minecraft clients through Gradle, with isolated profiles and newly created test worlds under `build/run/packaged-<version>/`. For versions before Fabric client game tests existed, a separate fixture drives real Minecraft UI events and waits for rendered frames before screenshots. It checks config controls, slider endpoints, persistence and migration, Cancel/Reset behavior, three window sizes, all preview modes, unchanged health, H shortcut, live warning thresholds, absorption and game-mode filtering, and dispatched sound events with volume and repeat timing. Logs and rendered screenshots are collected under the release folder's `reports/` directory. Sound-event assertions do not certify human audible playback. These tests do not certify multiplayer or compatibility with arbitrary mod packs.
 

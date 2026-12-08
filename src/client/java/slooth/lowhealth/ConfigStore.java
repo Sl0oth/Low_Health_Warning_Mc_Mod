@@ -19,8 +19,9 @@ public final class ConfigStore {
             if (result == null) throw new JsonParseException("Empty config");
             return result.normalized();
         } catch (JsonParseException | IllegalStateException e) {
-            Path backup = Files.createTempFile(path.toAbsolutePath().getParent(), "lowhealth_config.broken-", ".json");
-            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING);
+            // Move rather than copy, so the next launch starts clean instead of adding another backup.
+            Path backup = path.toAbsolutePath().resolveSibling("lowhealth_config.broken.json");
+            Files.move(path, backup, StandardCopyOption.REPLACE_EXISTING);
             throw new IOException("Invalid config; original backed up to " + backup, e);
         }
     }

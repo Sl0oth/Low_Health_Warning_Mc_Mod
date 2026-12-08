@@ -2,7 +2,6 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" apply false
 	id 'maven-publish'
-	id "org.jetbrains.kotlin.jvm" version "2.3.21"
 }
 
 apply plugin: (project.minecraft_version.startsWith('26.') ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap')
@@ -48,12 +47,10 @@ dependencies {
 		mappings loom.officialMojangMappings()
 		modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 		modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-		modImplementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
 		modImplementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 	} else {
 		implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 		implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-		implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
 		implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 	}
 }
@@ -72,12 +69,6 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = javaTarget
-}
-
-tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-	compilerOptions {
-		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(javaTarget.toString())
-	}
 }
 
 java {
@@ -139,7 +130,6 @@ if (oldClientTarget) {
 // Test the identical packaged mod across compatible Minecraft patch versions.
 dependencies {
 	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	productionRuntimeMods "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
 	productionRuntimeMods "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
 
@@ -178,7 +168,7 @@ def prepareClientSources = tasks.register('prepareClientSources', Sync) {
 	into layout.buildDirectory.dir('generated/client')
 }
 sourceSets.client.java.setSrcDirs([prepareClientSources])
-tasks.named('compileClientKotlin') { dependsOn prepareClientSources }
+tasks.named('compileClientJava') { dependsOn prepareClientSources }
 
 def extendedWorldLoadAudit = project.minecraft_version in ['1.21.9', '1.21.10', '1.21.11']
 def prepareAuditSources = tasks.register('prepareAuditSources', Sync) {
@@ -191,7 +181,7 @@ def prepareAuditSources = tasks.register('prepareAuditSources', Sync) {
 	into layout.buildDirectory.dir('generated/gametest')
 }
 sourceSets.gametest.java.setSrcDirs([prepareAuditSources])
-tasks.named('compileGametestKotlin') { dependsOn prepareAuditSources }
+tasks.named('compileGametestJava') { dependsOn prepareAuditSources }
 
 if (legacyTarget) {
 	tasks.named('prepareClientSources') {
@@ -200,7 +190,7 @@ if (legacyTarget) {
 			fileTree(destinationDir).matching { include '**/*.java' }.each { file ->
 				def text = file.text.replace('GuiGraphicsExtractor', 'GuiGraphics').replace('extractRenderState', 'render')
 				text = text.replace('.centeredText(', '.drawCenteredString(').replace('.text(', '.drawString(')
-                if (project.minecraft_version in ['1.20','1.20.1'] && file.name in ['LowHealthConfigScreen.java','LowHealthPreviewScreen.java']) {
+                if (project.minecraft_version in ['1.20','1.20.1'] && file.name in ['LowHealthConfigScreen.java','LowHealthPreviewScreen.java','SoundPickerScreen.java']) {
                     text = text.replace('super.render(', 'context.fillGradient(0, 0, width, height, 0xC0101010, 0xD0101010); super.render(')
                 }
 				if (project.minecraft_version != '1.21.11') text = text.replace('net.minecraft.resources.Identifier', 'net.minecraft.resources.ResourceLocation')
@@ -213,6 +203,25 @@ if (legacyTarget) {
 					text = text.replace('.translate((float)width / 2.0f, (float)y)', '.translate((float)width / 2.0f, (float)y, 0)')
 					text = text.replace('.scale(scale, scale)', '.scale(scale, scale, 1)')
 				}
+                if (file.name == 'SoundPickerScreen.java') {
+                    if (project.minecraft_version in ['1.20','1.20.1','1.20.2','1.20.3','1.20.4','1.20.5','1.20.6','1.21','1.21.1','1.21.2','1.21.3','1.21.4','1.21.5','1.21.6','1.21.7','1.21.8']) {
+                        text = text.replace('net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick', 'double mouseX, double mouseY, int button')
+                            .replace('net.minecraft.client.input.MouseButtonEvent event', 'double mouseX, double mouseY, int button')
+                            .replace('event.button()', 'button').replace('event.x()', 'mouseX').replace('event.y()', 'mouseY')
+                            .replace('super.mouseClicked(event,doubleClick)', 'super.mouseClicked(mouseX,mouseY,button)')
+                            .replace('super.mouseDragged(event,dx,dy)', 'super.mouseDragged(mouseX,mouseY,button,dx,dy)')
+                            .replace('super.mouseReleased(event)', 'super.mouseReleased(mouseX,mouseY,button)')
+                    }
+                    if (project.minecraft_version in ['1.20','1.20.1']) {
+                        text = text.replace('double horizontal, double vertical', 'double vertical').replace('super.mouseScrolled(x,y,horizontal,vertical)', 'super.mouseScrolled(x,y,vertical)')
+                        // 1.20.2 added horizontal scrolling. Keep its intermediary ABI in
+                        // the shared 1.20.x jar, which is compiled against the older API.
+                        text = text.replace('    @Override public boolean mouseScrolled(', '''    public boolean method_25401(double x, double y, double horizontal, double vertical) {
+        return mouseScrolled(x, y, vertical);
+    }
+    @Override public boolean mouseScrolled(''')
+                    }
+                }
 				if (file.name == 'ModernCompat.java') {
 					int start = text.indexOf('        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(')
 					int end = text.indexOf('(context, delta) -> render.accept(context));', start) + '(context, delta) -> render.accept(context));'.length()
@@ -230,7 +239,7 @@ if (legacyTarget) {
 				if (project.minecraft_version != '1.21.11') text = text.replace('sound.getIdentifier()', 'sound.getLocation()')
                 if (project.minecraft_version in ['1.20','1.20.1','1.20.2']) {
                     text = text.replace('(sound, event, range) ->', '(sound, event) ->')
-                    if (project.minecraft_version != '1.20.2') text = text.replace('c.disconnect()', 'c.clearLevel()')
+                    if (project.minecraft_version != '1.20.2') text = text.replace('c.disconnect()', 'c.clearLevel()').replace('screen.mouseScrolled(screen.width/2,100,0,-1)', 'screen.mouseScrolled(screen.width/2,100,-1)')
                     for (symbol in ['w','o']) text = text.replace(symbol+'.getRight()', '('+symbol+'.getX()+'+symbol+'.getWidth())').replace(symbol+'.getBottom()', '('+symbol+'.getY()+'+symbol+'.getHeight())')
                 }
 				if (oldClientTarget) text = text.replace('net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext', 'slooth.lowhealth.audit.ClientGameTestContext').replace('net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest', 'slooth.lowhealth.audit.FabricClientGameTest')
